@@ -132,6 +132,11 @@
       color: #666;
       margin: 0;
     }
+    .paste-instruction:focus-visible {
+      outline: 2px solid #1673e6;
+      outline-offset: 3px;
+      border-radius: 4px;
+    }
 
     #scanResult {
       display: block;
@@ -234,8 +239,8 @@
       <button id="urlScanBtn">読込</button>
     </div>
 
-    <p class="paste-instruction">または、この画面に画像をペースト (Ctrl+V)<br />
-      Or paste an image onto this screen (Ctrl+V)</p>
+    <p class="paste-instruction" id="pasteTarget" tabindex="0" contenteditable="true" spellcheck="false" title="貼り付ける前にクリック / Click before pasting">または、この画面に画像をペースト (Windows/Linux: Ctrl+V、Mac: ⌘+V)<br />
+      Or paste an image onto this screen (Ctrl+V on Windows/Linux, ⌘+V on Mac)</p>
 
     <footer id="footer-copy"></footer>
   </main>
@@ -495,22 +500,44 @@
     };
 
     // ③ クリップボードからのペースト
+    function getClipboardImage(clipboardData) {
+      if (!clipboardData) return null;
+      const files = Array.from(clipboardData.files || []);
+      const clipboardFile = files.find((file) => file.type.startsWith("image/"));
+      if (clipboardFile) return clipboardFile;
+      const items = clipboardData.items || [];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (typeof item.getAsFile !== "function") continue;
+        const file = item.getAsFile();
+        if (file && (file.type.startsWith("image/") || item.type.startsWith("image/"))) return file;
+      }
+      return null;
+    }
+
     document.addEventListener("paste", (e) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-
-      for (const item of items) {
-        if (item.type.startsWith("image/")) {
-          const blob = item.getAsFile();
-
-          if (blob) {
-            clearResult();
-            const img = new Image();
-            img.onload = () => scanImageElement(img);
-            img.src = URL.createObjectURL(blob);
-            break; // 最初の画像だけを処理
-          }
-        }
+      const pasteTarget = document.getElementById("pasteTarget");
+      const isPasteTarget = pasteTarget === e.target || pasteTarget.contains(e.target);
+      if (isPasteTarget) e.preventDefault();
+      const file = getClipboardImage(e.clipboardData);
+      if (file) {
+        clearResult();
+        const img = new Image();
+        const imageURL = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(imageURL);
+          scanImageElement(img);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(imageURL);
+          scanResult.textContent = "貼り付けた画像を読み込めませんでした。画像ファイルを選択してください。 / Could not load the pasted image. Choose an image file.";
+          resultBox.style.display = "block";
+        };
+        img.src = imageURL;
+      } else if (isPasteTarget) {
+        clearResult();
+        scanResult.textContent = "クリップボードから画像を取得できませんでした。画像をコピーするか、画像ファイルを選択してください。 / No image was found on the clipboard. Copy an image or choose an image file.";
+        resultBox.style.display = "block";
       }
     });
 

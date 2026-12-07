@@ -457,6 +457,20 @@
       img.src = url;
     });
   }
+  function getClipboardImage(clipboardData) {
+    if (!clipboardData) return null;
+    const files = Array.from(clipboardData.files || []);
+    const clipboardFile = files.find((file) => file.type.startsWith("image/"));
+    if (clipboardFile) return clipboardFile;
+    const items = clipboardData.items || [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (typeof item.getAsFile !== "function") continue;
+      const file = item.getAsFile();
+      if (file && (file.type.startsWith("image/") || item.type.startsWith("image/"))) return file;
+    }
+    return null;
+  }
   async function scanFile(file) {
     setStatus("読み込んでいます... / Loading...", "");
     readOut.classList.remove("visible");
@@ -489,15 +503,14 @@
     if (file && file.type.startsWith("image/")) scanFile(file);
   });
   document.addEventListener("paste", (e) => {
-    const items = e.clipboardData && e.clipboardData.items;
-    if (!items) return;
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      if (item.type.startsWith("image/")) {
-        const file = item.getAsFile();
-        if (file) scanFile(file);
-        break;
-      }
+    const pasteTarget = $("pasteTarget");
+    const isPasteTarget = pasteTarget === e.target || pasteTarget.contains(e.target);
+    if (isPasteTarget) e.preventDefault();
+    const file = getClipboardImage(e.clipboardData);
+    if (file) {
+      scanFile(file);
+    } else if (isPasteTarget) {
+      setReadError("クリップボードから画像を取得できませんでした。画像をコピーするか、画像ファイルを選択してください。 / No image was found on the clipboard. Copy an image or choose an image file.");
     }
   });
   async function loadFromURL() {
